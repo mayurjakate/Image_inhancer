@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Image Enhancer 8K</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Local AI Upscaling</p>
+          <h1>Turn soft images into crisp, print-sized 8K exports.</h1>
+          <p class="hero-text">
+            Upload from disk, enhance with Real-ESRGAN, choose an exact paper size
+            or custom ratio, preview the result, and download the finished PNG.
+          </p>
+        </div>
+        <div class="hero-badge {{ 'is-ready' if engine_ready else 'is-missing' }}">
+          <span class="badge-dot"></span>
+          {% if engine_ready %}
+          {{ engine_label }}
+          {% else %}
+          Setup required
+          {% endif %}
+        </div>
+      </header>
+
+      <section class="notice {{ 'notice-neutral' if engine_ready else 'notice-warning' }}">
+        <strong>{{ 'Runtime status:' if engine_ready else 'One quick setup step:' }}</strong>
+        {% if engine_ready %}
+        {{ engine_detail }}
+        {% else %}
+        install the Python backend with <code>pip install -r requirements.txt</code>,
+        then preload weights with <code>python scripts/bootstrap_realesrgan.py</code>.
+        {% endif %}
+      </section>
+
+      <main class="dashboard">
+        <section class="panel control-panel">
+          <div class="panel-head">
+            <h2>Enhance</h2>
+            <p>Choose the upscale strength, final print size, DPI, and framing.</p>
+          </div>
+
+          <form id="enhanceForm" class="enhance-form">
+            <label class="dropzone" id="dropzone">
+              <input id="fileInput" name="file" type="file" accept="image/*" hidden />
+              <span class="dropzone-title">Choose image</span>
+              <span class="dropzone-subtitle">
+                Drag and drop here, or browse your local disk.
+              </span>
+              <span class="dropzone-file" id="selectedFile">No file selected</span>
+            </label>
+
+            <label class="field">
+              <span>Enhancement mode</span>
+              <select id="presetSelect" name="preset">
+                {% for preset in presets %}
+                <option value="{{ preset.key }}" data-max-side="{{ preset.max_side }}" {% if preset.key == '8k' %}selected{% endif %}>
+                  {{ preset.label }} · {{ preset.description }}
+                </option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <div class="export-card">
+              <div class="field">
+                <span>Export size preset</span>
+                <select id="exportPresetSelect" name="export_preset">
+                  {% for export_preset in export_presets %}
+                  <option
+                    value="{{ export_preset.key }}"
+                    data-width="{{ export_preset.width_in }}"
+                    data-height="{{ export_preset.height_in }}"
+                    {% if export_preset.key == 'portfolio_12x9' %}selected{% endif %}
+                  >
+                    {{ export_preset.label }} · {{ export_preset.description }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="size-grid">
+                <label class="field">
+                  <span>Width (in)</span>
+                  <input id="widthInput" name="width_inches" type="number" min="1" max="60" step="0.1" value="12" />
+                </label>
+
+                <label class="field">
+                  <span>Height (in)</span>
+                  <input id="heightInput" name="height_inches" type="number" min="1" max="60" step="0.1" value="9" />
+                </label>
+              </div>
+
+              <div class="size-grid size-grid-tight">
+                <label class="field">
+                  <span>DPI</span>
+                  <select id="dpiSelect" name="dpi">
+                    <option value="150">150</option>
+                    <option value="300" selected>300</option>
+                    <option value="450">450</option>
+                    <option value="600">600</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Framing</span>
+                  <select id="framingSelect" name="framing">
+                    <option value="fit" selected>Fit inside canvas</option>
+                    <option value="fill">Fill and crop</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="export-preview" id="exportPreview">
+                Requested canvas: 3600 × 2700 px at 300 DPI.
+              </div>
+            </div>
+
+            <button id="enhanceButton" class="primary-button" type="submit">
+              Enhance Image
+            </button>
+          </form>
+
+          <div class="status-box" id="statusBox">Waiting for an image.</div>
+
+          <div class="thumb-grid">
+            <article class="thumb-card">
+              <div class="thumb-head">
+                <h3>Before</h3>
+                <span id="beforeMeta">No preview yet</span>
+              </div>
+              <div class="thumb-frame">
+                <img id="beforeThumb" alt="Original preview" />
+              </div>
+            </article>
+
+            <article class="thumb-card">
+              <div class="thumb-head">
+                <h3>After</h3>
+                <span id="afterMeta">Run enhancement</span>
+              </div>
+              <div class="thumb-frame">
+                <img id="afterThumb" alt="Enhanced preview" />
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel result-panel">
+          <div class="panel-head">
+            <h2>Compare</h2>
+            <p>Slide across the frame to inspect the upgrade and final layout.</p>
+          </div>
+
+          <div class="compare-shell" id="compareShell" style="--compare: 50%">
+            <img id="compareAfter" class="compare-image" alt="Enhanced image comparison" />
+            <div class="compare-before-wrap" id="compareBeforeWrap">
+              <img id="compareBefore" class="compare-image" alt="Original image comparison" />
+            </div>
+            <div class="compare-divider" id="compareDivider"></div>
+          </div>
+
+          <label class="slider-wrap" for="compareSlider">
+            <span>Before / After preview</span>
+            <input id="compareSlider" type="range" min="0" max="100" value="50" />
+          </label>
+
+          <div class="result-meta" id="resultMeta">
+            Upload an image to see output size, ratio, DPI, and download details here.
+          </div>
+
+          <a id="downloadButton" class="download-button disabled" href="#" download>
+            Download Enhanced PNG
+          </a>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
